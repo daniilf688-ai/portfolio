@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { todayISO, formatDate, monthLabel } from '../lib/date'
 import { formatMoney } from '../lib/format'
+import { calculateSafeToSpend } from '../lib/financeHelper'
 import Modal from '../components/Modal'
 import { Transaction, TxType, Budget, SavingsGoal, RecurringTx } from '../types'
 
@@ -12,7 +13,8 @@ export default function Finance() {
   const { data, dispatch } = useStore()
   const [month, setMonth] = useState(todayISO().slice(0,7))
   const [filter, setFilter] = useState<'all'|TxType>('all')
-  const [tab, setTab] = useState<'operations'|'budgets'|'savings'|'recurring'|'analytics'>('operations')
+  const [tab, setTab] = useState<'operations'|'helper'|'budgets'|'savings'|'recurring'|'analytics'>('operations')
+  const [savePercent, setSavePercent] = useState(20)
   const [modal, setModal] = useState<null|{kind:'tx'|'budget'|'savings'|'recurring'; item?:any}>(null)
 
   const txs=useMemo(()=>data.transactions.filter(t=>t.date.startsWith(month)).filter(t=>filter==='all'||t.type===filter).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)),[data.transactions,month,filter])
@@ -30,13 +32,16 @@ export default function Finance() {
     return arr
   },[month,data.transactions])
 
+  const helper=useMemo(()=>calculateSafeToSpend(data,month,savePercent),[data,month,savePercent])
+  const cur=data.settings.currency
+
   const openNew=(kind:'tx'|'budget'|'savings'|'recurring',item?:any)=>setModal({kind,item})
 
   return <div className="stack" style={{gap:20}}>
     <div className="row-between" style={{flexWrap:'wrap'}}>
       <div className="row" style={{gap:8}}>
         <input className="input" type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{width:180}}/>
-        <div className="seg">{([['operations','Операции'],['budgets','Бюджеты'],['savings','Накопления'],['recurring','Регулярные'],['analytics','Аналитика']] as const).map(([k,l])=><button key={k} className={tab===k?'active':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
+        <div className="seg">{([['operations','Операции'],['helper','Помощник'],['budgets','Бюджеты'],['savings','Накопления'],['recurring','Регулярные'],['analytics','Аналитика']] as const).map(([k,l])=><button key={k} className={tab===k?'active':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
       </div>
       <div className="row" style={{gap:8}}>
         <button className="btn" onClick={()=>openNew('recurring')}>+ Регулярное</button>
@@ -51,6 +56,65 @@ export default function Finance() {
       <div className="card stat"><div className="stat-label">Расходы</div><div className="stat-value neg">{formatMoney(expense,data.settings.currency)}</div><div className="stat-note">{monthAll.filter(t=>t.type==='expense').length} операций</div></div>
       <div className="card stat"><div className="stat-label">Баланс</div><div className="stat-value" style={{color:income-expense>=0?'var(--success)':'var(--danger)'}}>{formatMoney(income-expense,data.settings.currency)}</div><div className="stat-note">За месяц</div></div>
     </div>
+
+    {tab==='helper'&&<div className="grid grid-2">
+      <div className="card">
+        <div className="card-header"><div><h2 className="card-title">Сколько можно потратить</h2><p className="card-sub">Безопасный остаток на {monthLabel(month+'-01')}</p></div></div>
+        <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.1, color: helper.available>=0?'var(--success)':'var(--danger)' }}>
+          {formatMoney(helper.available,cur)}
+        </div>
+        <div className="small muted" style={{ marginTop: 6 }}>
+          {helper.available>=0
+            ? `≈ ${formatMoney(helper.daily,cur)} в день на ${helper.daysLeft} дн.`
+            : `План превышен на ${formatMoney(Math.abs(helper.available),cur)}`}
+        </div>
+        <div style={{ height: 10, background:'var(--bg-soft)', borderRadius:99, overflow:'hidden', margin:'16px 0' }}>
+          <div style={{ height:'100%', width:`${helper.income>0?Math.min(100,helper.spent/helper.income*100):helper.spent>0?100:0}%`, background: helper.available>=0?'var(--accent)':'var(--danger)' }}/>
+        </div>
+        <div className="stack" style={{ gap:8 }}>
+          <div className="row-between"><span className="small muted">Доход в месяце</span><span className="small pos">+{formatMoney(helper.income,cur)}</span></div>
+          <div className="row-between"><span className="small muted">Уже потрачено</span><span className="small neg">−{formatMoney(helper.spent,cur)}</span></div>
+          <div className="row-between"><span className="small muted">План расходов</span><span className="small neg">−{formatMoney(helper.planned,cur)}</span></div>
+          {helper.upcoming>0&&<div className="row-between"><span className="small muted">Предстоящие регулярные</span><span className="small neg">−{formatMoney(helper.upcoming,cur)}</span></div>}
+          <div className="row-between"><span className="small muted">Отложить ({savePercent}%)</span><span className="small neg">−{formatMoney(helper.savings,cur)}</span></div>
+          <div className="row-between" style={{ borderTop:'1px solid var(--line)', paddingTop:8, marginTop:4 }}><strong>Доступно</strong><strong style={{ color: helper.available>=0?'var(--success)':'var(--danger)' }}>{formatMoney(helper.available,cur)}</strong></div>
+        </div>
+        <div className="field" style={{ marginTop:16 }}>
+          <label>Какую долю дохода откладывать</label>
+          <div className="row" style={{ gap:8 }}>
+            <input className="input" type="number" min="0" max="100" value={savePercent} onChange={e=>setSavePercent(Math.max(0,Math.min(100,Number(e.target.value)||0)))} style={{ width:90 }}/>
+            <span className="small muted">% · сейчас отложено {formatMoney(helper.savings,cur)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header"><div><h2 className="card-title">Как это считается</h2><p className="card-sub">Консервативная оценка, чтобы не потратить лишнее</p></div></div>
+        <p className="small muted" style={{ lineHeight:1.7 }}>
+          Из дохода вычитаются уже сделанные расходы, план расходов на месяц, предстоящие регулярные платежи без бюджета и выбранная доля на накопления. Остаток делится на оставшиеся дни месяца.
+        </p>
+        {!helper.hasPlan&&<div style={{ padding:12, borderRadius:10, background:'var(--accent-soft)', fontSize:13, margin:'12px 0' }}>
+          Пока мало данных. Добавьте бюджеты или внесите операции за несколько месяцев — расчёт станет точнее.
+        </div>}
+        <div className="stack" style={{ gap:12, marginTop:8 }}>
+          {helper.budgetDetails.length===0
+            ? <div className="empty">Нет бюджетов по категориям.</div>
+            : helper.budgetDetails.map(b=>{
+              const pct=b.limit>0?Math.min(100,b.spent/b.limit*100):100
+              return <div key={b.category}>
+                <div className="row-between" style={{ marginBottom:6 }}><span>{b.category}</span><span className="small muted">осталось {formatMoney(b.left,cur)}</span></div>
+                <div style={{ height:8, background:'var(--bg-soft)', borderRadius:99, overflow:'hidden' }}><div style={{ height:'100%', width:`${pct}%`, background:pct>=100?'var(--danger)':pct>=80?'var(--warn)':'var(--accent)' }}/></div>
+              </div>
+            })}
+        </div>
+        <div style={{ marginTop:14, padding:12, borderRadius:10, background:'var(--bg-soft)', fontSize:13, lineHeight:1.6 }}>
+          {helper.available>=0
+            ? `Можно спокойно тратить около ${formatMoney(helper.daily,cur)} в день. Крупную покупку лучше сверяйте с остатком, а не с балансом месяца.`
+            : `Вы уже вышли за безопасный план. Проверьте категории с красным прогрессом и временно приостановите необязательные траты.`}
+        </div>
+        <button className="btn" style={{ width:'100%', justifyContent:'center', marginTop:12 }} onClick={()=>openNew('budget')}>+ Настроить бюджет</button>
+      </div>
+    </div>}
 
     {tab==='operations'&&<div className="grid grid-2">
       <div className="card">
