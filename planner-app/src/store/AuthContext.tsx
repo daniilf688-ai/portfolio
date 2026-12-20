@@ -9,6 +9,7 @@ interface AuthCtx {
   syncEnabled: boolean
   signIn: (email: string, password: string) => Promise<{ error?: string }>
   signUp: (email: string, password: string) => Promise<{ error?: string; needsConfirm?: boolean }>
+  resendConfirmation: (email: string) => Promise<{ error?: string }>
   signOut: () => Promise<void>
 }
 
@@ -44,6 +45,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!supabase) return { error: 'Supabase не настроен' }
       const { data, error } = await supabase.auth.signUp({ email, password })
       return { error: error?.message, needsConfirm: !data.session && !error }
+    },
+    resendConfirmation: async (email) => {
+      if (!supabase) return { error: 'Supabase не настроен' }
+      const { error } = await supabase.auth.resend({ type: 'signup', email })
+      return { error: error?.message }
     },
     signOut: async () => { if (supabase) await supabase.auth.signOut() },
   }), [session, loading])

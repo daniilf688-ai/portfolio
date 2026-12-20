@@ -3,19 +3,22 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../store/AuthContext'
 
 export default function Login() {
-  const { user, loading, signIn, signUp, syncEnabled } = useAuth()
+  const { user, loading, signIn, signUp, resendConfirmation, syncEnabled } = useAuth()
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [needsConfirm, setNeedsConfirm] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resendMsg, setResendMsg] = useState<string | null>(null)
 
   if (!loading && user) return <Navigate to="/" replace />
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError(null); setInfo(null)
+    setError(null); setInfo(null); setResendMsg(null)
     if (!syncEnabled) { setError('Supabase не настроен. Добавь ключи в .env и перезапусти приложение.'); return }
     if (!email.trim() || !password.trim()) { setError('Введите email и пароль.'); return }
     setBusy(true)
@@ -23,11 +26,18 @@ export default function Login() {
       if (mode === 'signin') {
         const res = await signIn(email.trim(), password)
         if (res.error) setError(res.error)
+        else setNeedsConfirm(false)
       } else {
         const res = await signUp(email.trim(), password)
         if (res.error) setError(res.error)
-        else if (res.needsConfirm) setInfo('Аккаунт создан. Проверь почту для подтверждения (если включено в Supabase), затем войди.')
-        else setInfo('Аккаунт создан. Выполняется вход...')
+        else if (res.needsConfirm) {
+          setNeedsConfirm(true)
+          setMode('signin')
+          setInfo('Аккаунт создан. Подтвердите почту: откройте письмо от Supabase (проверьте «Спам»). Пока адрес не подтверждён, вход выдаёт «Invalid login credentials».')
+        } else {
+          setNeedsConfirm(false)
+          setInfo('Аккаунт создан. Выполняется вход...')
+        }
       }
     } finally {
       setBusy(false)
@@ -75,6 +85,30 @@ export default function Login() {
             {busy ? 'Подождите...' : (mode === 'signin' ? 'Войти' : 'Создать аккаунт')}
           </button>
         </form>
+
+        {needsConfirm && (
+          <>
+            <button
+              type="button"
+              className="btn"
+              style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+              disabled={resending}
+              onClick={async () => {
+                setResending(true); setResendMsg(null)
+                const res = await resendConfirmation(email.trim())
+                setResendMsg(res.error ? `Не удалось отправить: ${res.error}` : 'Письмо отправлено повторно.')
+                setResending(false)
+              }}
+            >
+              {resending ? 'Отправляем...' : 'Отправить письмо повторно'}
+            </button>
+            {resendMsg && (
+              <div style={{ color: resendMsg.startsWith('Не удалось') ? 'var(--danger)' : 'var(--success)', fontSize: 13, marginTop: 8 }}>
+                {resendMsg}
+              </div>
+            )}
+          </>
+        )}
 
         <p className="small muted" style={{ marginTop: 16, lineHeight: 1.7 }}>
           Можно пользоваться планером и без входа — данные останутся на этом устройстве. Вход нужен для синхронизации между компьютером и телефоном.
