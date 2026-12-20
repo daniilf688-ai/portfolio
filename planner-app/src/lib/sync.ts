@@ -127,6 +127,7 @@ function isTombstoned(tombstones: Record<string, number>, table: string, id: str
 export function mergeData(local: AppData, remote: Partial<AppData>): AppData {
   const hasRemoteSettings = remote.settings && Object.keys(remote.settings).length > 0
   const tombstones = mergeTombstones(local.settings.tombstones || {}, (remote.settings as any)?.tombstones || {})
+  const savingsRate = Math.max(0, Math.min(100, Number((remote.settings as any)?.savingsRate ?? local.settings.savingsRate ?? defaultSettings.savingsRate) || 0))
   const drop = <T extends { id: string; updatedAt?: string; createdAt?: string }>(table: string, items: T[]) =>
     items.filter(i => !isTombstoned(tombstones, table, i.id, i))
   const dropSimple = <T extends { id?: string; category?: string }>(table: string, items: T[], key: (x: T) => string) =>
@@ -149,9 +150,10 @@ export function mergeData(local: AppData, remote: Partial<AppData>): AppData {
           widgetSizes: { ...defaultSettings.widgetSizes, ...(local.settings.widgetSizes || {}), ...(remote.settings?.widgetSizes || {}) },
           widgetOrder: mergeWidgetOrder(local.settings.widgetOrder, remote.settings?.widgetOrder),
           activeDashboard: remote.settings?.activeDashboard || local.settings.activeDashboard || defaultSettings.activeDashboard,
+          savingsRate,
           tombstones,
         }
-      : { ...defaultSettings, ...local.settings, tombstones },
+      : { ...defaultSettings, ...local.settings, savingsRate, tombstones },
   }
   return merged
 }

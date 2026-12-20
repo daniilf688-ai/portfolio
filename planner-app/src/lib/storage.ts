@@ -56,6 +56,10 @@ function normalize(parsed: any): AppData {
       })(),
       widgetSizes: { ...defaultSettings.widgetSizes, ...(parsed.settings?.widgetSizes || {}) },
       activeDashboard: ALL_DASHBOARDS.includes(parsed.settings?.activeDashboard) ? parsed.settings.activeDashboard : defaultSettings.activeDashboard,
+      savingsRate: (() => {
+        const v = Number(parsed.settings?.savingsRate)
+        return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : defaultSettings.savingsRate
+      })(),
     },
     tasks: Array.isArray(parsed.tasks) ? parsed.tasks.map((t: any) => ({ repeat: { type: 'none' }, ...t })) : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],

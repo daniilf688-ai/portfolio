@@ -14,8 +14,8 @@ export default function Finance() {
   const [month, setMonth] = useState(todayISO().slice(0,7))
   const [filter, setFilter] = useState<'all'|TxType>('all')
   const [tab, setTab] = useState<'operations'|'helper'|'budgets'|'savings'|'recurring'|'analytics'>('operations')
-  const [savePercent, setSavePercent] = useState(20)
   const [modal, setModal] = useState<null|{kind:'tx'|'budget'|'savings'|'recurring'; item?:any}>(null)
+  const savePercent = data.settings.savingsRate
 
   const txs=useMemo(()=>data.transactions.filter(t=>t.date.startsWith(month)).filter(t=>filter==='all'||t.type===filter).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)),[data.transactions,month,filter])
   const monthAll=data.transactions.filter(t=>t.date.startsWith(month))
@@ -82,7 +82,7 @@ export default function Finance() {
         <div className="field" style={{ marginTop:16 }}>
           <label>Какую долю дохода откладывать</label>
           <div className="row" style={{ gap:8 }}>
-            <input className="input" type="number" min="0" max="100" value={savePercent} onChange={e=>setSavePercent(Math.max(0,Math.min(100,Number(e.target.value)||0)))} style={{ width:90 }}/>
+            <input className="input" type="number" min="0" max="100" value={savePercent} onChange={e=>dispatch({type:'patchSettings',patch:{savingsRate:Math.max(0,Math.min(100,Number(e.target.value)||0))}})} style={{ width:90 }}/>
             <span className="small muted">% · сейчас отложено {formatMoney(helper.savings,cur)}</span>
           </div>
         </div>

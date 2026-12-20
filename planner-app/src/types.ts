@@ -121,6 +121,7 @@ export interface Settings {
   activeDashboard: Dashboard
   remindersEnabled: boolean
   dailyReviewTime?: string // HH:mm
+  savingsRate: number // 0-100, доля дохода на накопления в помощнике
   tombstones?: Record<string, number>
 }
 
@@ -150,6 +151,7 @@ export const defaultSettings: Settings = {
   activeDashboard: 'all',
   remindersEnabled: true,
   dailyReviewTime: '21:00',
+  savingsRate: 20,
 }
 
 export const emptyData: AppData = {
