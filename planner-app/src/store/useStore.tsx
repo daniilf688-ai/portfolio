@@ -1,0 +1,287 @@
+﻿import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { AppData, Task, Transaction, DiaryEntry, Settings, emptyData, Habit, HabitLog, Budget, SavingsGoal, Goal, RecurringTx } from '../types'
+import { loadData, saveData } from '../lib/storage'
+import { nowISO, uid, todayISO } from '../lib/date'
+import { useAuth } from './AuthContext'
+import { pullRemote, mergeData, pushAll, pushDeletes, SyncStatus } from '../lib/sync'
+import { nextDate } from '../lib/recurrence'
+import { markDirty, getDirtyUsers, clearDirty, queueDelete, getPendingDeletes, clearPendingDeletes } from '../lib/syncQueue'
+
+type Action =
+  | { type: 'setAll'; data: AppData }
+  | { type: 'patchSettings'; patch: Partial<Settings> }
+  | { type: 'upsertTask'; task: Omit<Task, 'id'|'createdAt'|'updatedAt'|'repeat'|'reminderSent'> & { id?: string; repeat?: Task['repeat']; reminderSent?: boolean } }
+  | { type: 'deleteTask'; id: string }
+  | { type: 'toggleTask'; id: string }
+  | { type: 'upsertTx'; tx: Omit<Transaction, 'id'|'createdAt'|'updatedAt'> & { id?: string } }
+  | { type: 'deleteTx'; id: string }
+  | { type: 'upsertRecurringTx'; item: Omit<RecurringTx,'id'|'createdAt'> & { id?: string } }
+  | { type: 'deleteRecurringTx'; id: string }
+  | { type: 'setBudget'; category: string; limit: number }
+  | { type: 'deleteBudget'; category: string }
+  | { type: 'upsertSavings'; item: Omit<SavingsGoal,'id'|'createdAt'> & { id?: string } }
+  | { type: 'deleteSavings'; id: string }
+  | { type: 'addSavings'; id: string; amount: number }
+  | { type: 'upsertDiary'; entry: Omit<DiaryEntry,'id'|'createdAt'|'updatedAt'|'photos'> & { id?: string; photos?: string[] } }
+  | { type: 'deleteDiary'; id: string }
+  | { type: 'upsertHabit'; habit: Omit<Habit,'id'|'createdAt'|'targetPerWeek'> & { id?: string; targetPerWeek?: number } }
+  | { type: 'deleteHabit'; id: string }
+  | { type: 'toggleHabitLog'; habitId: string; date: string }
+  | { type: 'upsertGoal'; goal: Omit<Goal,'id'|'createdAt'|'progress'|'status'> & { id?: string; progress?: number; status?: Goal['status'] } }
+  | { type: 'deleteGoal'; id: string }
+  | { type: 'generateRecurring' }
+  | { type: 'generateRecurringTx' }
+  | { type: 'markReminderSent'; id: string }
+
+function reducer(state: AppData, action: Action): AppData {
+  const now = nowISO()
+  switch (action.type) {
+    case 'setAll': return action.data
+    case 'patchSettings': return { ...state, settings: { ...state.settings, ...action.patch, widgets: { ...state.settings.widgets, ...(action.patch.widgets||{}) } } }
+    case 'upsertTask': {
+      if (action.task.id) return { ...state, tasks: state.tasks.map(t => t.id===action.task.id ? { ...t, ...action.task, repeat: action.task.repeat ?? t.repeat, updatedAt: now } as Task : t) }
+      const task: Task = { ...action.task, id: uid(), repeat: action.task.repeat ?? { type:'none' }, reminderSent: false, createdAt: now, updatedAt: now } as Task
+      return { ...state, tasks: [task, ...state.tasks] }
+    }
+    case 'deleteTask': return { ...state, tasks: state.tasks.filter(t=>t.id!==action.id) }
+    case 'toggleTask': return { ...state, tasks: state.tasks.map(t=>t.id===action.id ? { ...t, status: t.status==='done'?'todo':'done', updatedAt: now } : t) }
+    case 'markReminderSent': return { ...state, tasks: state.tasks.map(t=>t.id===action.id ? { ...t, reminderSent:true, updatedAt: now } : t) }
+    case 'generateRecurring': {
+      const today = todayISO()
+      const additions: Task[] = []
+      const series = new Map<string, { latest: string; template: Task; dates: Set<string> }>()
+      for (const t of state.tasks) {
+        if (t.repeat.type === 'none') continue
+        const key = `${t.title}|${t.time||''}|${t.project}|${JSON.stringify(t.repeat)}`
+        const s = series.get(key)
+        if (!s) series.set(key, { latest: t.date, template: t, dates: new Set([t.date]) })
+        else { if (t.date > s.latest) s.latest = t.date; s.dates.add(t.date) }
+      }
+      for (const s of series.values()) {
+        if (s.latest > today) continue
+        let cursor = s.latest
+        for (let i = 0; i < 60; i++) {
+          const next = nextDate(cursor, s.template.repeat)
+          if (!next || next > today) break
+          if (!s.dates.has(next)) {
+            s.dates.add(next)
+            additions.push({ ...s.template, id: uid(), date: next, status: 'todo', reminderSent: false, createdAt: now, updatedAt: now })
+          }
+          cursor = next
+        }
+      }
+      return additions.length ? { ...state, tasks: [...additions, ...state.tasks] } : state
+    }
+    case 'upsertTx': {
+      if (action.tx.id) return { ...state, transactions: state.transactions.map(t=>t.id===action.tx.id ? { ...t, ...action.tx, updatedAt: now } : t) }
+      return { ...state, transactions: [{ ...action.tx, id: uid(), createdAt: now, updatedAt: now }, ...state.transactions] }
+    }
+    case 'deleteTx': return { ...state, transactions: state.transactions.filter(t=>t.id!==action.id) }
+    case 'upsertRecurringTx': {
+      if (action.item.id) return { ...state, recurringTx: state.recurringTx.map(r=>r.id===action.item.id ? { ...r, ...action.item } as RecurringTx : r) }
+      return { ...state, recurringTx: [...state.recurringTx, { ...action.item, id: uid(), createdAt: now }] }
+    }
+    case 'deleteRecurringTx': return { ...state, recurringTx: state.recurringTx.filter(r=>r.id!==action.id) }
+    case 'generateRecurringTx': {
+      const today = todayISO()
+      const day = Number(today.slice(8,10))
+      const ym = today.slice(0,7)
+      const additions: Transaction[] = []
+      for (const r of state.recurringTx) {
+        if (r.dayOfMonth !== day) continue
+        const key = `${r.type}|${r.amount}|${r.category}|${r.account}|${ym}`
+        const exists = state.transactions.some(t => `${t.type}|${t.amount}|${t.category}|${t.account}|${t.date.slice(0,7)}`===key) || additions.some(t => `${t.type}|${t.amount}|${t.category}|${t.account}|${t.date.slice(0,7)}`===key)
+        if (!exists) additions.push({ id: uid(), type:r.type, amount:r.amount, category:r.category, account:r.account, date:today, note:r.note, createdAt:now, updatedAt:now })
+      }
+      return additions.length ? { ...state, transactions: [...additions, ...state.transactions] } : state
+    }
+    case 'setBudget': return { ...state, budgets: [...state.budgets.filter(b=>b.category!==action.category), { category:action.category, limit:action.limit }] }
+    case 'deleteBudget': return { ...state, budgets: state.budgets.filter(b=>b.category!==action.category) }
+    case 'upsertSavings': {
+      if (action.item.id) return { ...state, savingsGoals: state.savingsGoals.map(s=>s.id===action.item.id ? { ...s, ...action.item } : s) }
+      return { ...state, savingsGoals: [...state.savingsGoals, { ...action.item, id: uid(), createdAt: now }] }
+    }
+    case 'deleteSavings': return { ...state, savingsGoals: state.savingsGoals.filter(s=>s.id!==action.id) }
+    case 'addSavings': return { ...state, savingsGoals: state.savingsGoals.map(s=>s.id===action.id ? { ...s, saved: Math.max(0, s.saved+action.amount) } : s) }
+    case 'upsertDiary': {
+      if (action.entry.id) return { ...state, diary: state.diary.map(d=>d.id===action.entry.id ? { ...d, ...action.entry, photos: action.entry.photos ?? d.photos, updatedAt: now } : d) }
+      return { ...state, diary: [{ ...action.entry, id: uid(), photos: action.entry.photos || [], createdAt: now, updatedAt: now }, ...state.diary] }
+    }
+    case 'deleteDiary': return { ...state, diary: state.diary.filter(d=>d.id!==action.id) }
+    case 'upsertHabit': {
+      if (action.habit.id) return { ...state, habits: state.habits.map(h=>h.id===action.habit.id ? { ...h, ...action.habit, targetPerWeek: action.habit.targetPerWeek ?? h.targetPerWeek } : h) }
+      return { ...state, habits: [...state.habits, { ...action.habit, id: uid(), targetPerWeek: action.habit.targetPerWeek ?? 7, createdAt: now }] }
+    }
+    case 'deleteHabit': return { ...state, habits: state.habits.filter(h=>h.id!==action.id), habitLogs: state.habitLogs.filter(l=>l.habitId!==action.id) }
+    case 'toggleHabitLog': {
+      const e = state.habitLogs.find(l=>l.habitId===action.habitId && l.date===action.date)
+      if (e) return { ...state, habitLogs: state.habitLogs.map(l=>l===e ? { ...l, done:!l.done } : l) }
+      return { ...state, habitLogs: [...state.habitLogs, { habitId:action.habitId, date:action.date, done:true }] }
+    }
+    case 'upsertGoal': {
+      if (action.goal.id) return { ...state, goals: state.goals.map(g=>g.id===action.goal.id ? { ...g, ...action.goal, progress: action.goal.progress ?? g.progress, status: action.goal.status ?? g.status } : g) }
+      return { ...state, goals: [...state.goals, { ...action.goal, id: uid(), progress: action.goal.progress ?? 0, status: action.goal.status ?? 'active', createdAt: now }] }
+    }
+    case 'deleteGoal': return { ...state, goals: state.goals.filter(g=>g.id!==action.id) }
+    default: return state
+  }
+}
+
+interface StoreCtx { data: AppData; dispatch: React.Dispatch<Action>; syncStatus: SyncStatus; lastSyncAt: string|null; syncNow:()=>Promise<void> }
+const Ctx = createContext<StoreCtx|null>(null)
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [data, dispatchRaw] = useReducer(reducer, emptyData, ()=>loadData(null))
+  const { user, loading: authLoading } = useAuth()
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('off')
+  const [lastSyncAt, setLastSyncAt] = useState<string|null>(null)
+  const [hydratedFor, setHydratedFor] = useState<string|null>(null)
+  const dataRef = useRef(data); const userRef = useRef(user)
+  const activeUserIdRef = useRef<string|null>(null); const hydratedForRef = useRef<string|null>(null)
+  const skipNextPush = useRef(false); const pushTimer = useRef<number|null>(null)
+  const flushRef = useRef<() => Promise<void>>(async () => {})
+
+  useEffect(()=>{ dataRef.current=data },[data])
+  useEffect(()=>{ userRef.current=user },[user])
+
+  const dispatch: React.Dispatch<Action> = (action)=>{
+    dispatchRaw(action)
+    const u=userRef.current; if(!u) return
+    if(action.type==='deleteTask') { void markDirty(u.id); queueDelete(u.id, { table: 'tasks', id: action.id }) }
+    if(action.type==='deleteTx') { void markDirty(u.id); queueDelete(u.id, { table: 'transactions', id: action.id }) }
+    if(action.type==='deleteDiary') { void markDirty(u.id); queueDelete(u.id, { table: 'diary_entries', id: action.id }) }
+    if(action.type==='deleteHabit') { void markDirty(u.id); queueDelete(u.id, { table: 'habits', id: action.id }) }
+    if(action.type==='deleteRecurringTx') { void markDirty(u.id); queueDelete(u.id, { table: 'recurring_tx', id: action.id }) }
+    if(action.type==='deleteSavings') { void markDirty(u.id); queueDelete(u.id, { table: 'savings_goals', id: action.id }) }
+    if(action.type==='deleteGoal') { void markDirty(u.id); queueDelete(u.id, { table: 'goals', id: action.id }) }
+    if(action.type==='deleteBudget') { void markDirty(u.id); queueDelete(u.id, { table: 'budgets', category: action.category }) }
+  }
+
+  useEffect(()=>{
+    if(authLoading) return
+    const nextId=user?.id??null; const key=nextId??'anon'
+    if(hydratedForRef.current===key) return
+    const loaded=loadData(nextId)
+    saveData(loaded,nextId)
+    skipNextPush.current=true
+    dispatchRaw({type:'setAll',data:loaded})
+    dataRef.current=loaded; activeUserIdRef.current=nextId; hydratedForRef.current=key; setHydratedFor(key)
+    setLastSyncAt(null); setSyncStatus(!nextId ? 'off' : navigator.onLine ? 'idle' : 'offline')
+  },[user?.id,authLoading])
+
+  useEffect(()=>{ if(!authLoading && hydratedFor) saveData(data,activeUserIdRef.current) },[data,authLoading,hydratedFor])
+
+  useEffect(()=>{
+    const root=document.documentElement; const pref=data.settings.theme
+    const dark=pref==='dark'||(pref==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches)
+    root.dataset.theme=dark?'dark':'light'; root.dataset.accent=data.settings.accent; root.dataset.lang=data.settings.lang
+  },[data.settings.theme,data.settings.accent,data.settings.lang])
+
+  useEffect(()=>{
+    if(data.settings.theme!=='system') return
+    const mq=window.matchMedia('(prefers-color-scheme: dark)')
+    const h=()=>{document.documentElement.dataset.theme=mq.matches?'dark':'light'}
+    mq.addEventListener('change',h); return ()=>mq.removeEventListener('change',h)
+  },[data.settings.theme])
+
+  useEffect(()=>{ if(!hydratedFor) return; dispatchRaw({type:'generateRecurring'}); dispatchRaw({type:'generateRecurringTx'}) },[hydratedFor])
+
+  useEffect(()=>{
+    if(!data.settings.remindersEnabled || !('Notification' in window)) return
+    if(Notification.permission==='default') void Notification.requestPermission()
+    const check=()=>{
+      const now=new Date(); const today=todayISO(); const hm=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`
+      for(const t of data.tasks){
+        if(t.status==='done'||t.reminderSent||!t.time||t.remindMinutes===undefined||t.date!==today) continue
+        const [hh,mm]=t.time.split(':').map(Number)
+        const target=new Date(); target.setHours(hh,mm-(t.remindMinutes||0),0,0)
+        if(now>=target && now.getTime()-target.getTime()<10*60*1000 && Notification.permission==='granted'){
+          new Notification('РќР°РїРѕРјРёРЅР°РЅРёРµ',{body:`${t.title} вЂ” ${t.time}`})
+          dispatchRaw({type:'markReminderSent',id:t.id})
+        }
+      }
+      if(data.settings.dailyReviewTime===hm){
+        const key=`daily-review-${today}`
+        if(!localStorage.getItem(key)){ localStorage.setItem(key,'1'); if(Notification.permission==='granted') new Notification('РС‚РѕРіРё РґРЅСЏ',{body:'Р—Р°РїРѕР»РЅРё РґРЅРµРІРЅРёРє Рё РїСЂРѕРІРµСЂСЊ РїР»Р°РЅС‹ РЅР° Р·Р°РІС‚СЂР°'}) }
+      }
+    }
+    check(); const id=window.setInterval(check,30000); return ()=>window.clearInterval(id)
+  },[data.tasks,data.settings.remindersEnabled,data.settings.dailyReviewTime])
+
+  const flushPush = async () => {
+    const u = userRef.current
+    if (!u) return
+    if (!navigator.onLine) { setSyncStatus('offline'); return }
+    const dirty = await getDirtyUsers()
+    const pendingDeletes = getPendingDeletes(u.id)
+    if (!dirty.includes(u.id) && pendingDeletes.length === 0) return
+    setSyncStatus('syncing')
+    try {
+      if (pendingDeletes.length) await pushDeletes(u.id, pendingDeletes)
+      await pushAll(u.id, dataRef.current)
+      clearPendingDeletes(u.id, pendingDeletes)
+      await clearDirty(u.id)
+      setLastSyncAt(new Date().toISOString())
+      setSyncStatus('idle')
+    } catch (e) {
+      console.error('push error', e)
+      setSyncStatus('error')
+    }
+  }
+  flushRef.current = flushPush
+
+  const doSync = async () => {
+    const u = userRef.current
+    if (!u) return
+    if (!navigator.onLine) { await markDirty(u.id); setSyncStatus('offline'); return }
+    setSyncStatus('syncing')
+    try {
+      const remote = await pullRemote(u.id)
+      const merged = mergeData(dataRef.current, remote)
+      skipNextPush.current = true
+      dispatchRaw({ type: 'setAll', data: merged })
+      dataRef.current = merged
+      saveData(merged, u.id)
+      const pendingDeletes = getPendingDeletes(u.id)
+      if (pendingDeletes.length) await pushDeletes(u.id, pendingDeletes)
+      await pushAll(u.id, merged)
+      clearPendingDeletes(u.id, pendingDeletes)
+      await clearDirty(u.id)
+      setLastSyncAt(new Date().toISOString())
+      setSyncStatus('idle')
+    } catch (e) {
+      console.error('sync error', e)
+      setSyncStatus('error')
+    }
+  }
+
+  useEffect(() => {
+    if (!user || authLoading || hydratedFor !== user.id) return
+    void doSync()
+  }, [user?.id, authLoading, hydratedFor])
+
+  useEffect(() => {
+    if (!user || authLoading || hydratedFor !== user.id) return
+    if (skipNextPush.current) { skipNextPush.current = false; return }
+    void markDirty(user.id)
+    if (pushTimer.current) window.clearTimeout(pushTimer.current)
+    pushTimer.current = window.setTimeout(() => { void flushRef.current() }, 800)
+    return () => { if (pushTimer.current) window.clearTimeout(pushTimer.current) }
+  }, [data, user?.id, authLoading, hydratedFor])
+
+  useEffect(() => {
+    const onOnline = () => { void flushRef.current() }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [])
+
+  const value=useMemo(()=>({data,dispatch,syncStatus,lastSyncAt,syncNow:doSync}),[data,syncStatus,lastSyncAt])
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+
+export function useStore(){ const ctx=useContext(Ctx); if(!ctx) throw new Error('useStore must be used within StoreProvider'); return ctx }
+
+
+
+
