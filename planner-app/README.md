@@ -68,6 +68,18 @@ npm run preview
 
 > Для Share Target и ярлыков нужен SPA-fallback на хостинге: все пути должны отдавать `index.html` (как в `vite preview`). Без этого прямой переход на `/share` даст 404.
 
+## Деплой (GitHub Pages)
+
+Готовое приложение: **https://daniilf688-ai.github.io/portfolio/**
+
+Публикация настроена через `.github/workflows/deploy-planner.yml`: при пуше в `master` изменения в `planner-app/` пересобираются и публикуются в Pages. Воркфлоу передаёт `VITE_BASE=/portfolio/`, поэтому аккаунты, manifest и Service Worker корректно работают на подпути.
+
+Ручная сборка для того же URL:
+
+```bash
+VITE_BASE=/portfolio/ npm run build
+```
+
 ## Установка как приложение (PWA)
 
 - **Android (Chrome):** открыть сайт → меню → «Установить приложение» / «Добавить на главный экран»

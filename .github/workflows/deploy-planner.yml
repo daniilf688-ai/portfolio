@@ -21,6 +21,7 @@ env:
   # Publishable (anon) key — безопасно хранить в репозитории.
   VITE_SUPABASE_URL: https://rxoobucvdwwinqdhjqyg.supabase.co
   VITE_SUPABASE_ANON_KEY: sb_publishable_SRBsZFJe75sPPtN9l4Yf1w_s4E7ReQg
+  VITE_BASE: /portfolio/
 
 jobs:
   build:
