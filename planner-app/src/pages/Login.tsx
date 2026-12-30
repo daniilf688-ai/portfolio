@@ -39,6 +39,9 @@ export default function Login() {
           setInfo('Аккаунт создан. Выполняется вход...')
         }
       }
+    } catch (err: any) {
+      console.error('Auth error', err)
+      setError(err?.message || 'Не удалось выполнить вход. Проверьте интернет и попробуйте снова.')
     } finally {
       setBusy(false)
     }
@@ -95,9 +98,12 @@ export default function Login() {
               disabled={resending}
               onClick={async () => {
                 setResending(true); setResendMsg(null)
-                const res = await resendConfirmation(email.trim())
-                setResendMsg(res.error ? `Не удалось отправить: ${res.error}` : 'Письмо отправлено повторно.')
-                setResending(false)
+                try {
+                  const res = await resendConfirmation(email.trim())
+                  setResendMsg(res.error ? `Не удалось отправить: ${res.error}` : 'Письмо отправлено повторно.')
+                } catch (err: any) {
+                  setResendMsg(`Не удалось отправить: ${err?.message || 'ошибка сети'}`)
+                } finally { setResending(false) }
               }}
             >
               {resending ? 'Отправляем...' : 'Отправить письмо повторно'}
