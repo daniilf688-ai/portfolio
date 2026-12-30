@@ -15,10 +15,10 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
-  # Publishable (anon) key — безопасно хранить в репозитории.
+  # Publishable (anon) key — публичный ключ клиента, защищён политиками RLS в Supabase.
   VITE_SUPABASE_URL: https://rxoobucvdwwinqdhjqyg.supabase.co
   VITE_SUPABASE_ANON_KEY: sb_publishable_SRBsZFJe75sPPtN9l4Yf1w_s4E7ReQg
   VITE_BASE: /portfolio/

@@ -123,6 +123,7 @@ export interface Settings {
   dailyReviewTime?: string // HH:mm
   savingsRate: number // 0-100, доля дохода на накопления в помощнике
   tombstones?: Record<string, number>
+  itemModifiedAt?: Record<string, number>
 }
 
 export interface AppData {

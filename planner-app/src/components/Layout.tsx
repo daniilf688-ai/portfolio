@@ -15,7 +15,7 @@ const nav = [
 ]
 
 export default function Layout() {
-  const { data, syncStatus } = useStore()
+  const { data, syncStatus, syncError } = useStore()
   const { user, syncEnabled } = useAuth()
   const loc = useLocation()
   const openTasks = data.tasks.filter(t => t.status !== 'done' && t.date <= todayISO()).length
@@ -48,7 +48,11 @@ export default function Layout() {
         </nav>
         <div className="sidebar-foot">
           <div className="sidebar-foot-note">
-            <div style={{marginBottom:6}}>{syncText}</div>
+            {user && syncStatus === 'error' ? (
+              <Link to="/settings" style={{ color: 'var(--danger, #d93848)', fontWeight: 700, marginBottom: 6, display: 'inline-block' }} title={syncError || 'Ошибка синхронизации'}>{syncText} →</Link>
+            ) : (
+              <div style={{marginBottom:6}} title={syncError || undefined}>{syncText}</div>
+            )}
             {syncEnabled && !user ? <Link to="/login">Войти для синхронизации</Link> : <span>{user ? user.email : 'Данные хранятся на этом устройстве'}</span>}
           </div>
         </div>

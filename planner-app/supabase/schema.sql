@@ -150,6 +150,8 @@ create policy "habits own" on habits for all using (auth.uid() = user_id) with c
 create policy "habit_logs own" on habit_logs for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "goals own" on goals for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+grant select, insert, update, delete on public.profiles, public.tasks, public.transactions, public.recurring_tx, public.budgets, public.savings_goals, public.diary_entries, public.habits, public.habit_logs, public.goals to authenticated;
+
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin

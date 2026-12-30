@@ -11,8 +11,59 @@ const WIDGET_LABELS: Record<WidgetKey, string> = {
 }
 const SIZE_OPTIONS: [WidgetSize, string][] = [['s', 'S'], ['m', 'M'], ['l', 'L']]
 
+const RLS_FIX_SQL = `-- Повторно включить RLS и права владельца для всех таблиц планера
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles','tasks','transactions','recurring_tx','budgets','savings_goals','diary_entries','habits','habit_logs','goals']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "%s" on public.%I', t || ' own', t);
+  end loop;
+end $$;
+drop policy if exists "profiles own" on public.profiles;
+create policy "profiles own" on public.profiles for all using (auth.uid() = id) with check (auth.uid() = id);
+drop policy if exists "tasks own" on public.tasks;
+create policy "tasks own" on public.tasks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "transactions own" on public.transactions;
+create policy "transactions own" on public.transactions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "recurring own" on public.recurring_tx;
+create policy "recurring own" on public.recurring_tx for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "budgets own" on public.budgets;
+create policy "budgets own" on public.budgets for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "savings own" on public.savings_goals;
+create policy "savings own" on public.savings_goals for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "diary own" on public.diary_entries;
+create policy "diary own" on public.diary_entries for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "habits own" on public.habits;
+create policy "habits own" on public.habits for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "habit_logs own" on public.habit_logs;
+create policy "habit_logs own" on public.habit_logs for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "goals own" on public.goals;
+create policy "goals own" on public.goals for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- Все таблицы должны позволять серверу доступ по API (права для роли authenticated)
+grant select, insert, update, delete on public.profiles, public.tasks, public.transactions, public.recurring_tx, public.budgets, public.savings_goals, public.diary_entries, public.habits, public.habit_logs, public.goals to authenticated;
+`
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      return ok
+    } catch { return false }
+  }
+}
+
 export default function Settings() {
-  const { data, dispatch, syncStatus, lastSyncAt, syncNow } = useStore()
+  const { data, dispatch, syncStatus, syncError, lastSyncAt, syncNow } = useStore()
   const { user, syncEnabled, signOut } = useAuth()
   const s=data.settings; const fileRef=useRef<HTMLInputElement>(null); const [msg,setMsg]=useState<string|null>(null)
   const [dragKey,setDragKey]=useState<WidgetKey|null>(null)
@@ -30,11 +81,23 @@ export default function Settings() {
     {msg&&<div className="card" style={{padding:'12px 16px',borderColor:'var(--accent)',background:'var(--accent-soft)'}}>{msg}</div>}
 
     <div className="card"><div className="settings-section"><h3>Аккаунт и синхронизация</h3><div className="stack" style={{gap:12}}>
-      <div className="row" style={{gap:10,flexWrap:'wrap'}}><span className={'pill '+syncClass}>{syncLabel}</span>{user&&<span className="small muted">{user.email}</span>}{lastSyncAt&&<span className="small muted">{new Date(lastSyncAt).toLocaleString('ru-RU')}</span>}</div>
+      <div className="row" style={{gap:10,flexWrap:'wrap'}}><span className={'pill '+syncClass}>{syncLabel}</span>{user&&<span className="small muted">{user.email}</span>}{lastSyncAt&&<span className="small muted">Последняя: {new Date(lastSyncAt).toLocaleString('ru-RU')}</span>}</div>
+      {syncEnabled&&user&&syncStatus==='error'&&(
+        <div style={{padding:'12px 14px',borderRadius:12,border:'1px solid rgba(217,56,72,.35)',background:'rgba(217,56,72,.08)'}}>
+          <div style={{fontWeight:700,fontSize:13,marginBottom:6,color:'var(--danger, #d93848)'}}>Причина ошибки синхронизации (ответ сервера):</div>
+          <pre style={{margin:0,whiteSpace:'pre-wrap',wordBreak:'break-word',fontSize:12,lineHeight:1.5,fontFamily:'monospace'}}>{syncError || 'Текст ошибки не получен — нажмите «Синхронизировать сейчас» для повтора.'}</pre>
+          <div className="row" style={{gap:8,flexWrap:'wrap',marginTop:10}}>
+            <button className="btn sm" onClick={()=>void copyText(syncError || 'Ошибка без текста').then(ok=>setMsg(ok?'Текст ошибки скопирован в буфер обмена.':'Не удалось скопировать автоматически — выделите текст вручную.'))}>Скопировать текст ошибки</button>
+            {(syncError && /42501|row-level security|policy|permission denied|42P01|PGRST/i.test(syncError)) && (
+              <button className="btn sm" onClick={async()=>{ const ok = await copyText(RLS_FIX_SQL); if(ok){ setMsg('SQL скопирован! В открывшейся странице Supabase SQL Editor вставьте его (Ctrl+V) и нажмите RUN.'); window.open('https://supabase.com/dashboard/project/rxoobucvdwwinqdhjqyg/sql/new','_blank','noopener') } else { setMsg('Скопируйте SQL из файла supabase/schema.sql вручную в Supabase SQL Editor.') } }}>Скопировать SQL исправления прав и открыть Supabase</button>
+            )}
+          </div>
+        </div>
+      )}
       {!syncEnabled&&<p className="small muted" style={{margin:0,lineHeight:1.7}}>Создай проект Supabase, выполни <code>supabase/schema.sql</code>, укажи ключи в <code>.env</code> и перезапусти приложение.</p>}
       {syncEnabled&&!user&&<Link to="/login" className="btn primary">Войти / Зарегистрироваться</Link>}
-      {syncEnabled&&user&&<div className="row"><button className="btn" onClick={()=>void syncNow()}>Синхронизировать сейчас</button><button className="btn" onClick={()=>void signOut()}>Выйти</button></div>}
-      <p className="small muted" style={{margin:0}}>PWA: открой в браузере и выбери «Установить приложение» / «На экран Домой». Системные виджеты Android/iOS — отдельный нативный этап.</p>
+      {syncEnabled&&user&&<div className="row" style={{gap:8,flexWrap:'wrap'}}><button className="btn" onClick={()=>void syncNow()}>Синхронизировать сейчас</button><button className="btn" onClick={()=>void signOut()}>Выйти</button></div>}
+      <p className="small muted" style={{margin:0,lineHeight:1.6}}>Синхронизация работает автоматически: при изменении данных (через ~1 сек), каждые 15 секунд при открытом приложении и при переключении обратно на вкладку. Убедитесь, что на обоих устройствах указан один и тот же email аккаунта.</p>
     </div></div></div>
 
     <div className="card"><div className="settings-section"><h3>Профиль и язык</h3>
