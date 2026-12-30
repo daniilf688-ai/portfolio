@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useStore } from '../store/useStore'
 import { todayISO, formatDate, weekdayName, addDays } from '../lib/date'
 import { moodEmoji, moodLabel } from '../lib/format'
@@ -7,6 +8,7 @@ import { DiaryEntry } from '../types'
 
 export default function Diary() {
   const { data, dispatch } = useStore()
+  const [searchParams,setSearchParams]=useSearchParams()
   const [q,setQ]=useState('')
   const [editing,setEditing]=useState<Partial<DiaryEntry>|null>(null)
   const [tab,setTab]=useState<'entries'|'calendar'|'templates'>('entries')
@@ -17,6 +19,13 @@ export default function Diary() {
     const existing=data.diary.find(d=>d.date===todayISO())
     setEditing(existing||{date:todayISO(),title:template?.title||'',text:template?.text||'',mood:template?.mood||3,tags:template?.tags||[],photos:[]})
   }
+
+  useEffect(()=>{
+    if(!searchParams.has('new')) return
+    openNew()
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
   const templates=[
     {title:'Итоги дня',text:'Что сделал:\n\nЧему научился:\n\nЗа что благодарен:\n\nПланы на завтра:',mood:3,tags:['итоги']},

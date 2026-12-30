@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store/useStore'
 import { todayISO, formatDate, weekdayName, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, monthLabel as monthLabelFromDate } from '../lib/date'
 import { formatMoney, moodEmoji } from '../lib/format'
@@ -15,12 +15,26 @@ const DASHBOARD_ORDER: Record<Exclude<Dashboard, 'all'>, WidgetKey[]> = {
 const DASHBOARD_LABELS: [Dashboard, string][] = [
   ['all', 'Все'], ['morning', 'Утро'], ['work', 'Работа'], ['evening', 'Вечер'],
 ]
+const quickExpenseCats = ['Еда', 'Транспорт', 'Дом', 'Здоровье', 'Подписки', 'Покупки', 'Развлечения', 'Другое']
 
 export default function Today() {
   const { data, dispatch } = useStore()
+  const navigate = useNavigate()
   const today = todayISO()
   const [searchParams, setSearchParams] = useSearchParams()
   const [quickTask, setQuickTask] = useState(() => searchParams.has('new'))
+  const [quickExpense, setQuickExpense] = useState(false)
+  const [fabOpen, setFabOpen] = useState(false)
+  const fabRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!fabOpen) return
+    const onDown = (e: PointerEvent) => { if (fabRef.current && !fabRef.current.contains(e.target as Node)) setFabOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFabOpen(false) }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [fabOpen])
 
   useEffect(() => {
     if (searchParams.has('new')) setQuickTask(true)
@@ -276,7 +290,21 @@ export default function Today() {
         ))}
       </div>
 
+      <div className="fab-wrap" ref={fabRef}>
+        {fabOpen && (
+          <div className="fab-menu" role="menu">
+            <button type="button" onClick={() => { setFabOpen(false); setQuickTask(true) }}><span className="fab-menu-icon">＋</span>Новая задача</button>
+            <button type="button" onClick={() => { setFabOpen(false); setQuickExpense(true) }}><span className="fab-menu-icon">💳</span>Новый расход</button>
+            <button type="button" onClick={() => { setFabOpen(false); navigate('/diary?new=1') }}><span className="fab-menu-icon">📓</span>Запись в дневник</button>
+          </div>
+        )}
+        <button type="button" className={'fab' + (fabOpen ? ' open' : '')} onClick={() => setFabOpen(v => !v)} aria-label="Быстрые действия" aria-expanded={fabOpen}>
+          <span className="fab-plus">+</span>
+        </button>
+      </div>
+
       {quickTask && <QuickTaskModal date={today} onClose={closeQuickTask} />}
+      {quickExpense && <QuickExpenseModal date={today} onClose={() => setQuickExpense(false)} />}
     </div>
   )
 }
@@ -318,6 +346,30 @@ function QuickTaskModal({ date, onClose }: { date: string; onClose: () => void }
           </div>
         </div>
         <div className="field"><label>Список</label><input className="input" value={project} onChange={e=>setProject(e.target.value)} placeholder="Личное / Работа" /></div>
+      </form>
+    </Modal>
+  )
+}
+
+function QuickExpenseModal({ date, onClose }: { date: string; onClose: () => void }) {
+  const { data, dispatch } = useStore()
+  const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState(quickExpenseCats[0])
+  const [note, setNote] = useState('')
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const value = Number(String(amount).replace(',', '.'))
+    if (!value || value <= 0) return
+    dispatch({ type: 'upsertTx', tx: { type: 'expense', amount: value, category, account: 'Основной', date, note: note.trim() } })
+    onClose()
+  }
+  return (
+    <Modal title="Быстрый расход" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Отмена</button><button className="btn primary" onClick={submit}>Сохранить</button></>}>
+      <form onSubmit={submit}>
+        <div className="field"><label>Сумма</label><input className="input" type="number" min="0" step="0.01" autoFocus value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Например: 350" /></div>
+        <div className="field"><label>Категория</label><select className="input" value={category} onChange={e=>setCategory(e.target.value)}>{quickExpenseCats.map(c => <option key={c}>{c}</option>)}</select></div>
+        <div className="field"><label>Комментарий (необязательно)</label><input className="input" value={note} onChange={e=>setNote(e.target.value)} placeholder="На что потратили" /></div>
+        <p className="small muted">Запись появится в разделе «Финансы» и попадёт в расчёт помощника «Сколько можно потратить». Валюта: {data.settings.currency}.</p>
       </form>
     </Modal>
   )
