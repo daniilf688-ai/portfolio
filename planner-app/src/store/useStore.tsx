@@ -2,10 +2,12 @@
 import { AppData, Task, Transaction, DiaryEntry, Settings, emptyData, Habit, HabitLog, Budget, SavingsGoal, Goal, RecurringTx } from '../types'
 import { loadData, saveData } from '../lib/storage'
 import { nowISO, uid, todayISO } from '../lib/date'
+import { Capacitor } from '@capacitor/core'
 import { useAuth } from './AuthContext'
 import { pullRemote, mergeData, pushAll, pushDeletes, SyncStatus } from '../lib/sync'
 import { nextDate } from '../lib/recurrence'
 import { markDirty, getDirtyUsers, clearDirty, queueDelete, getPendingDeletes, clearPendingDeletes } from '../lib/syncQueue'
+import { pushWidgetsToNative, drainWidgetActions } from '../lib/widgetSync'
 
 type Action =
   | { type: 'setAll'; data: AppData }
@@ -170,6 +172,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   },[user?.id,authLoading])
 
   useEffect(()=>{ if(!authLoading && hydratedFor) saveData(data,activeUserIdRef.current) },[data,authLoading,hydratedFor])
+
+  useEffect(()=>{
+    if(!Capacitor.isNativePlatform() || authLoading || !hydratedFor) return
+    const t=window.setTimeout(()=>{ void pushWidgetsToNative(dataRef.current) },250)
+    return ()=>window.clearTimeout(t)
+  },[data,authLoading,hydratedFor])
+
+  useEffect(()=>{
+    if(!Capacitor.isNativePlatform()) return
+    let busy=false
+    const tick=async()=>{
+      if(busy || document.visibilityState!=='visible') return
+      busy=true
+      try{
+        const actions=await drainWidgetActions()
+        if(actions.length){
+          const byId=new Map(dataRef.current.tasks.map(t=>[t.id,t] as const))
+          for(const a of actions){
+            const task=byId.get(a.id)
+            if(task && (task.status==='done')!==a.done){
+              dispatchRaw({type:'toggleTask',id:a.id})
+            }
+          }
+        }
+      } finally { busy=false }
+    }
+    void tick()
+    const onVisible=()=>{
+      if(document.visibilityState==='visible'){
+        void tick()
+        void pushWidgetsToNative(dataRef.current)
+      }
+    }
+    const timer=window.setInterval(tick,2500)
+    document.addEventListener('visibilitychange',onVisible)
+    window.addEventListener('focus',tick)
+    return ()=>{ window.clearInterval(timer); document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('focus',tick) }
+  },[])
 
   useEffect(()=>{
     const root=document.documentElement; const pref=data.settings.theme

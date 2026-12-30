@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" style="display:block">
+      <linearGradient id="bgGrad1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#4668FF"/>
+        <stop offset="0.55" stop-color="#2743D6"/>
+        <stop offset="1" stop-color="#17257E"/>
+      </linearGradient>
+      <radialGradient id="bgGlow1" cx="0.25" cy="0.18" r="0.75">
+        <stop offset="0" stop-color="#9BB5FF" stop-opacity="0.42"/>
+        <stop offset="1" stop-color="#9BB5FF" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="bodyGrad1" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0" stop-color="#FFFFFF"/>
+        <stop offset="1" stop-color="#E7EDFF"/>
+      </linearGradient>
+      <linearGradient id="headGrad1" x1="0" y1="0" x2="1" y2="0.3">
+        <stop offset="0" stop-color="#2B55FF"/>
+        <stop offset="1" stop-color="#5482FF"/>
+      </linearGradient>
+      <linearGradient id="tabGrad1" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF"/>
+        <stop offset="1" stop-color="#C9D6FF"/>
+      </linearGradient>
+      <linearGradient id="badgeGrad1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#45F2B5"/>
+        <stop offset="1" stop-color="#0AB589"/>
+      </linearGradient>
+      <filter id="cardShadow1" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="24" stdDeviation="26" flood-color="#0B1647" flood-opacity="0.34"/>
+      </filter>
+      <filter id="badgeShadow1" x="-40%" y="-40%" width="180%" height="180%">
+        <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0B1647" flood-opacity="0.28"/>
+      </filter>
+    
+      <rect width="1024" height="1024" fill="url(#bgGrad1)"/>
+      <rect width="1024" height="1024" fill="url(#bgGlow1)"/>
+      <circle cx="860" cy="880" r="360" fill="#6A8CFF" opacity="0.14"/>
+      <circle cx="140" cy="140" r="220" fill="#9DB8FF" opacity="0.10"/>
+    
+
+      <rect x="282" y="292" width="468" height="460" rx="88" fill="#18369F" opacity="0.85"/>
+      <g filter="url(#cardShadow1)">
+        <rect x="244" y="262" width="488" height="472" rx="88" fill="url(#bodyGrad1)"/>
+      </g>
+      <path d="M332 262 H644 A88 88 0 0 1 732 350 V408 H244 V350 A88 88 0 0 1 332 262 Z" fill="url(#headGrad1)"/>
+      <rect x="346" y="218" width="46" height="96" rx="23" fill="url(#tabGrad1)"/>
+      <rect x="632" y="218" width="46" height="96" rx="23" fill="url(#tabGrad1)"/>
+      <rect x="306" y="456" width="42" height="42" rx="13" fill="#DCE6FF"/>
+      <rect x="368" y="465" width="180" height="24" rx="12" fill="#CFDCFF"/>
+      <rect x="306" y="530" width="42" height="42" rx="13" fill="#DCE6FF"/>
+      <rect x="368" y="539" width="140" height="24" rx="12" fill="#CFDCFF"/>
+      <g filter="url(#badgeShadow1)">
+        <circle cx="664" cy="666" r="118" fill="url(#badgeGrad1)" stroke="#FFFFFF" stroke-width="18"/>
+        <path d="M610 668 l36 36 l72 -76" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </svg>

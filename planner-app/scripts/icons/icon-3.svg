@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" style="display:block">
+      <radialGradient id="bgGrad3" cx="0.3" cy="0.25" r="0.85">
+        <stop offset="0" stop-color="#FFFBF2"/>
+        <stop offset="1" stop-color="#F1E7D5"/>
+      </radialGradient>
+      <linearGradient id="cardGrad3" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0" stop-color="#EB8268"/>
+        <stop offset="1" stop-color="#D65A43"/>
+      </linearGradient>
+      <filter id="cardShadow3" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="24" stdDeviation="26" flood-color="#8C3A25" flood-opacity="0.24"/>
+      </filter>
+    
+      <rect width="1024" height="1024" fill="#F6EFE2"/>
+      <rect width="1024" height="1024" fill="url(#bgGrad3)"/>
+    
+
+      <g filter="url(#cardShadow3)">
+        <rect x="264" y="276" width="496" height="476" rx="92" fill="url(#cardGrad3)"/>
+      </g>
+      <rect x="368" y="224" width="52" height="104" rx="26" fill="#B94934"/>
+      <rect x="604" y="224" width="52" height="104" rx="26" fill="#B94934"/>
+      <rect x="314" y="410" width="396" height="292" rx="44" fill="#FFFDF8"/>
+      <path d="M366 552 l50 50 l108 -108" fill="none" stroke="#5A8F64" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="630" cy="482" r="26" fill="#F4B942"/>
+      <rect x="606" y="548" width="48" height="18" rx="9" fill="#F6D7CE"/>
+      <rect x="594" y="582" width="60" height="18" rx="9" fill="#F6D7CE"/>
+    </svg>

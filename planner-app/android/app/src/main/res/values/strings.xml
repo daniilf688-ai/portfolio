@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Мой Планер</string>
+    <string name="title_activity_main">Мой Планер</string>
+    <string name="package_name">io.github.daniilf688.planner</string>
+    <string name="custom_url_scheme">io.github.daniilf688.planner</string>
+    <string name="widget_today_label">Планер — Сегодня</string>
+    <string name="widget_finance_label">Планер — Можно потратить</string>
+    <string name="widget_mini_label">Планер — День</string>
+    <string name="widget_today_desc">Задачи на сегодня, прогресс дня и быстрое добавление</string>
+    <string name="widget_finance_desc">Сколько денег можно безопасно потратить и баланс месяца</string>
+    <string name="widget_mini_desc">Компактная полоска: дата, прогресс и ближайшая задача</string>
+</resources>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" style="display:block">
+      <radialGradient id="bgGrad2" cx="0.5" cy="0.45" r="0.75">
+        <stop offset="0" stop-color="#232C3E"/>
+        <stop offset="1" stop-color="#11151D"/>
+      </radialGradient>
+      <filter id="neonGlow2" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="20"/>
+      </filter>
+      <filter id="frameShadow2" x="-20%" y="-20%" width="140%" height="150%">
+        <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.35"/>
+      </filter>
+    
+      <rect width="1024" height="1024" fill="url(#bgGrad2)"/>
+    
+
+      <g filter="url(#frameShadow2)">
+        <rect x="252" y="296" width="520" height="464" rx="84" fill="#161C28" stroke="#F4F6FB" stroke-width="40"/>
+      </g>
+      <line x1="264" y1="416" x2="760" y2="416" stroke="#F4F6FB" stroke-width="32"/>
+      <line x1="376" y1="236" x2="376" y2="338" stroke="#F4F6FB" stroke-width="42" stroke-linecap="round"/>
+      <line x1="648" y1="236" x2="648" y2="338" stroke="#F4F6FB" stroke-width="42" stroke-linecap="round"/>
+      <path d="M374 570 l78 78 l196 -198" fill="none" stroke="#C6F542" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" filter="url(#neonGlow2)"/>
+      <path d="M374 570 l78 78 l196 -198" fill="none" stroke="#C6F542" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>

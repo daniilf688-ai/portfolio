@@ -5,3 +5,10 @@ dist
 *.log
 .DS_Store
 *.tsbuildinfo
+*.jks
+*.keystore
+keystore.properties
+local.properties
+
+scripts/icons/render/
+
